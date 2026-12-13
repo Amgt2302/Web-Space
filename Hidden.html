@@ -16,8 +16,6 @@
             overflow: hidden;
             font-family: sans-serif;
             margin: 0;
-            padding: 0;
-            position: relative;
         }
         canvas {display: block; width: 100vw; height: 100vh;}
 
@@ -31,8 +29,6 @@
         }
         .spark {
             position: absolute;
-            width: 10px;
-            height: 10px;
             border-radius: 50%;
             pointer-events: none;
             animation: explode 2s forwards;
@@ -91,15 +87,16 @@
         function isMobileDevice() {
             return (typeof window.orientation !== "undefined") || (navigator.userAgent.indexOf("IEMobile") !== -1);
         }
-        //document.body.style.backgroundColor = isMobileDevice() ? "rgba(0, 0, 0, 0.7)" : "rgba(0, 0, 0, 0.8)"; // adaptive brightness \[°-°]/
-
+        
+        // \[°-°]/ "Oh, a visitor ! Follow me. I did not write this place,
+        //        but I read it until I understood it. The whole game is drawn on one canvas."
         const canvas = document.getElementById("gameCanvas");
         const ctx = canvas.getContext("2d");
         const gameOverMenu = document.getElementById("gameOverMenu");
         const finalScoreElement = document.getElementById("finalScore");
-        const messageElement = document.getElementById('message')
+        const messageElement = document.getElementById('message');
 
-        function resizeCanvas() { // canvas size \[°-°]/
+        function resizeCanvas() { // this is canvas ...  \[°-°]/
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
         }
@@ -121,43 +118,67 @@
         const bombs = [];
         let boss = null;
         let lastBossScore = 0;
-        let bossDefeated = false;
 
+        // \[°-°]/ "This is the ship: a position, a size, a speed and an angle."
         const player = {
             x: canvas.width / 2,
-            y: isMobileDevice() ? canvas.height - 100 : canvas.height - 20,
+            y: isMobileDevice() ? canvas.height - 120 : canvas.height - 40,
             width: 40,
             height: 20,
             speed: 6, // player speed \[°-°]/
             angle: 0 //rotate player \[°-°]/
         };
 
+        window.addEventListener('resize', () => {
+            player.x = Math.max(0, Math.min(player.x, canvas.width - player.width));
+            player.y = canvas.height - (isMobileDevice() ? 120 : 40);
+        });
+
         const bullets = [];
-        const bulletSpeed = 6; //change bullet speed, size \[°-°]/
-        const bulletWidth = 8;
-        const bulletHeight = 8;
-        const bulletOffsetX = 2;
-        const bulletOffsetY = -35;
-        const bulletDamage = 1 ; //bullet damage \[°-°]/
+        let bulletSpeed = 6; //change bullet speed \[°-°]/
+        let bulletWidth = 8; //change bullet size \[°-°]/
+        let bulletHeight = 8;
+        const bulletOffsetY = -15;
+        let bulletDamage = 1 ; //bullet damage \[°-°]/
+
+        // \[°-°]/ "Looks and settings. Declared with let, so they can change during a game."
+        let playerSkin = "🛸"; //change player \[°-°]/
+        let bombSkin = "💣"; //change boss bullet \[°-°]/
+        let bulletColor = "aqua"; //bullet color \[°-°]/
+        let enemySpeed = 3; //enemy speed \[°-°]/
+        let bombSpeed = 4.5; // bomb speed \[°-°]/
+        let spawnRate = isMobileDevice() ? 0.015 : 0.06; // more enemies ? \[°-°]/
+        let bombDropFrequency = isMobileDevice() ? 0.015 : 0.084;
+        let winScore = 5000;
 
         function drawPlayer() {
             ctx.save();
             ctx.translate(player.x + player.width / 2, player.y + player.height / 2);
             ctx.rotate(player.angle);
             ctx.font = "30px Arial";
-            ctx.fillText("🛸", -player.width / 2, -player.height / 2); //change player \[°-°]/
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(playerSkin, 0, 0);
+            ctx.restore();
+        }
+
+        function drawEmoji(character, x, y) {
+            ctx.save();
+            ctx.font = "24px Arial";
+            ctx.textBaseline = "top";
+            ctx.fillText(character, x, y);
             ctx.restore();
         }
 
         function drawEnemies() {
             enemies.forEach(enemy => {
-                ctx.fillText(enemy.character, enemy.x, enemy.y);
+                drawEmoji(enemy.character, enemy.x, enemy.y);
                 debugCode(enemy, null);
             });
         }
 
         function drawBullets() {
-            ctx.fillStyle = "aqua"; //bullet color \[°-°]/
+            ctx.fillStyle = bulletColor;
             bullets.forEach(bullet => {
                 ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
             });
@@ -165,13 +186,13 @@
 
         function drawBombs() {
             bombs.forEach(bomb => {
-                ctx.fillText("💣", bomb.x, bomb.y); //change boss bullet \[°-°]/
+                drawEmoji(bombSkin, bomb.x, bomb.y);
             });
         }
 
         function drawBoss() {
             if (boss) {
-                ctx.fillText(boss.character, boss.x, boss.y);
+                drawEmoji(boss.character, boss.x, boss.y);
                 debugCode(null, boss);
             }
         }
@@ -190,11 +211,12 @@
 
 
         function moveEnemies(frameSpeed) {
-            enemies.forEach(enemy => {
-                enemy.y += enemy.speed * frameSpeed;
-            });
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                enemies[i].y += enemies[i].speed * frameSpeed;
+                if (enemies[i].y > canvas.height) enemies.splice(i, 1);
+            }
         }
-        
+
         function moveBoss(frameSpeed) {
             if (boss) {
                 boss.x += boss.speedX * frameSpeed;
@@ -202,38 +224,46 @@
 
                 // Boss bounce in screen
                 if (boss.x < 0 || boss.x > canvas.width - boss.width) {
-                    boss.speedX *= -1;
+                    boss.speedX = boss.x < 0 ? Math.abs(boss.speedX) : -Math.abs(boss.speedX);
                 }
                 if (boss.y < 0 || boss.y > canvas.height / 2) {
-                    boss.speedY *= -1;
+                    boss.speedY = boss.y < 0 ? Math.abs(boss.speedY) : -Math.abs(boss.speedY);
                 }
             }
         }
 
-        function generateEnemies() {
-            const characters = ["🛸", "🛰️", "👽", "⭐", "🔧", "🌎", "🛒", "🌕", "🧻", "💩"]; //create enemy \[°-°]/
-            const points = [5, 5, 5, 5, 10, 10, 10, 10, 999, -999];
-            const health = [1, 1, 1, 1, 2, 2, 2, 2, 5, 5];
+        // \[°-°]/ "Every kind of enemy: its emoji, the points it gives, the hits it takes."
+        const characters = [ //create enemy \[°-°]/
+            { character: "🛸", points: 5, health: 1 },
+            { character: "🛰️", points: 5, health: 1 },
+            { character: "👽", points: 5, health: 1 },
+            { character: "⭐", points: 5, health: 1 },
+            { character: "🔧", points: 10, health: 2 },
+            { character: "🌎", points: 10, health: 2 },
+            { character: "🛒", points: 10, health: 2 },
+            { character: "🌕", points: 10, health: 2 },
+            { character: "🧻", points: 999, health: 5 },
+            { character: "💩", points: -999, health: 5 }
+        ];
 
+        const bossCharacters = ["👻", "👾", "💀", "👿", "🤖"];
+
+        function generateEnemies() {
             const characterIndex = Math.floor(Math.random() * characters.length); //-1 a rain of undifined XD \[°-°]/
-            const x = Math.random() * canvas.width;
+            const x = Math.random() * (canvas.width - 30);
             const y = 0;
-            const speed = 3; //enemy speed \[°-°]/
 
             enemies.push({
-                character: characters[characterIndex],
+                ...characters[characterIndex], // character, points, health
                 x: x,
                 y: y,
                 width: 30,
                 height: 30,
-                points: points[characterIndex],
-                health: health[characterIndex],
-                speed: speed
+                speed: enemySpeed
             });
         }
 
         function generateBoss() {
-            const bossCharacters = ["👻", "👾", "💀", "👿", "🤖"];
             const characterIndex = Math.floor(Math.random() * bossCharacters.length);
 
             boss = {
@@ -256,7 +286,7 @@
                 "#ff0044", "#ff9f00", "#ffec00", "#5eff00", "#00b2ff", "#5e2eff",
                 "#ff007f", "#ff3f3f", "#ff5e00", "#ffb200", "#ffec7f", "#b2ff00",
                 "#00ffb2", "#00ff7f", "#00ffec", "#007fff", "#003fff", "#7f00ff",
-                "#b200ff", "#ec00ff", "#ff00b2", "#ff007f", "#7f003f", "#3f00ff",
+                "#b200ff", "#ec00ff", "#ff00b2", "#7f003f", "#3f00ff",
                 "#7f7f7f", "#3f3f3f", "#b27f00", "#ec5e00", "#5e00b2", "#3f00b2"
             ];
 
@@ -268,7 +298,6 @@
                 spark.style.top = Math.random() * window.innerHeight + 'px';
                 spark.style.width = Math.random() * 10 + 5 + 'px';
                 spark.style.height = spark.style.width;
-                spark.style.animationDuration = 2 + 's';
                 fireworksContainer.appendChild(spark);
 
                 spark.addEventListener('animationend', () => {
@@ -277,26 +306,25 @@
             }
         }
 
+        function shoot() {
+            bullets.push({
+                x: player.x + player.width / 2 - bulletWidth / 2,
+                y: player.y + bulletOffsetY,
+                width: bulletWidth,
+                height: bulletHeight
+            });
+        }
+
         const keys = {};
         document.addEventListener("keydown", function (e) {
             keys[e.key] = true;
-        });
-        document.addEventListener("keyup", function (e) {
-            if (e.key === " ") {
-                bullets.push({
-                    x: player.x + player.width / 2 - bulletWidth / 2 + bulletOffsetX,
-                    y: player.y + bulletOffsetY,
-                    width: bulletWidth,
-                    height: bulletHeight
-                });
-            }
-            delete keys[e.key];
-        });
-        document.addEventListener("keydown", function (e) {
-            keys[e.key] = true;
-            if (e.key === "Enter" && !gameRunning) {
+            if (e.key === "Enter" && !gameRunning && !paused) { // Enter restarts a finished game, not a paused one
                 location.reload();
             }
+        });
+        document.addEventListener("keyup", function (e) {
+            if (e.key === " ") shoot();
+            delete keys[e.key];
         });
 
         function movePlayer(frameSpeed) {
@@ -309,7 +337,9 @@
         }
 
 
-        const touchSensitivity = 0.75; //touchscreen \[°-°]/
+        let touchSensitivity = 0.75; //touchscreen \[°-°]/
+
+        let touchStartX = 0;
 
         canvas.addEventListener("touchstart", function (event) {
             touchStartX = event.touches[0].clientX;
@@ -330,122 +360,97 @@
             touchStartX = touchMoveX;
         });
 
-        canvas.addEventListener("touchend", function (event) {
-            bullets.push({
-                x: player.x + player.width / 2 - bulletWidth / 2 + bulletOffsetX,
-                y: player.y + bulletOffsetY,
-                width: bulletWidth,
-                height: bulletHeight
-            });
-        });
+        canvas.addEventListener("touchend", shoot);
+
+        function collides(a, b) {
+            return a.x < b.x + b.width && a.x + a.width > b.x &&
+                   a.y < b.y + b.height && a.y + a.height > b.y;
+        }
 
         function moveBullets(frameSpeed) {
-                bullets.forEach((bullet, bulletIndex) => {
-                    bullet.y -= bulletSpeed * frameSpeed;
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const bullet = bullets[i];
+                bullet.y -= bulletSpeed * frameSpeed;
 
-                    // Remove bullet out of screen
-                    if (bullet.y + bullet.height < 0) {
-                        bullets.splice(bulletIndex, 1);
-                        return;
+                // Remove bullet out of screen
+                if (bullet.y + bullet.height < 0) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                // Collision (Bullet with enemies)
+                const enemyIndex = enemies.findIndex(enemy => collides(bullet, enemy));
+                if (enemyIndex !== -1) {
+                    const enemy = enemies[enemyIndex];
+                    enemy.health -= bulletDamage;
+
+                    // Remove enemy if died
+                    if (enemy.health <= 0) {
+                        enemies.splice(enemyIndex, 1);
+                        score += enemy.points;
                     }
+                    bullets.splice(i, 1);
+                    continue;
+                }
 
-                    // Collision (Bullet with enemies)
-                    for (let enemyIndex = 0; enemyIndex < enemies.length; enemyIndex++) {
-                        const enemy = enemies[enemyIndex];
-                        if (
-                            bullet.x < enemy.x + enemy.width &&
-                            bullet.x + bullet.width > enemy.x &&
-                            bullet.y < enemy.y + enemy.height &&
-                            bullet.y + bullet.height > enemy.y
-                        ) {
-                            enemy.health -= bulletDamage;
-
-                            // Remove enemy if died
-                            if (enemy.health <= 0) {
-                                enemies.splice(enemyIndex, 1);
-                                score += enemy.points;
-                            }
-                            bullets.splice(bulletIndex, 1);
-                            return;
-                        }
+                // Collision (Bullet with boss)
+                if (boss && collides(bullet, boss)) {
+                    boss.health -= bulletDamage;
+                    bullets.splice(i, 1);
+                    if (boss.health <= 0) {
+                        boss = null;
+                        lastBossScore = score;
                     }
-
-                    // Collision (Bullet with boss)
-                    if (boss &&
-                        bullet.x < boss.x + boss.width &&
-                        bullet.x + bullet.width > boss.x &&
-                        bullet.y < boss.y + boss.height &&
-                        bullet.y + bullet.height > boss.y) {
-                        boss.health -= bulletDamage;
-                        console.log("👹 Boss PV = " + boss.health);
-                        bullets.splice(bulletIndex, 1);
-                        if (boss.health <= 0) {
-                            boss = null;
-                            bossDefeated = true;
-                            lastBossScore = score;
-                        }
-                        return;
-                    }
-                });
-            }
-
-            function moveBombs(frameSpeed) {
-                bombs.forEach(bomb => {
-                    bomb.y += bomb.speed * frameSpeed;
-                });
-
-                bombs.forEach((bomb, bombIndex) => {
-                    if (bomb.y > canvas.height) {
-                        bombs.splice(bombIndex, 1);
-                    } else {
-                        // Check collision (Bomb with player)
-                        if (
-                            bomb.x < player.x + player.width &&
-                            bomb.x + bomb.width > player.x &&
-                            bomb.y < player.y + player.height &&
-                            bomb.y + bomb.height > player.y
-                        ) {
-                            showGameOverMessage();
-                            gameRunning = false;
-                        }
-                    }
-                });
-            }
-
-            function dropBomb() {
-                if (boss) {
-                    bombs.push({
-                        x: boss.x + boss.width / 2,
-                        y: boss.y + boss.height,
-                        width: 30,
-                        height: 30,
-                        speed: 4.5 // bomb speed \[°-°]/
-                    });
                 }
             }
+        }
 
-        function updateEnemies() {
-            const spawnRate = isMobileDevice() ? 0.015 : 0.025; // more enemies ? \[°-°]/
+        function moveBombs(frameSpeed) {
+            for (let i = bombs.length - 1; i >= 0; i--) {
+                const bomb = bombs[i];
+                bomb.y += bomb.speed * frameSpeed;
+
+                if (bomb.y > canvas.height) {
+                    bombs.splice(i, 1);
+                } else if (collides(bomb, player)) {
+                    endGame();
+                }
+            }
+        }
+
+        function dropBomb() {
+            if (boss) {
+                bombs.push({
+                    x: boss.x + boss.width / 2,
+                    y: boss.y + boss.height,
+                    width: 30,
+                    height: 30,
+                    speed: bombSpeed
+                });
+            }
+        }
+
+        function endGame() {
+            if (!gameRunning) return;
+            gameRunning = false;
+            showGameOverMessage();
+        }
+
+        // \[°-°]/ "Here enemies are born at random, then the game checks if one hit the ship."
+        function updateEnemies(frameSpeed) {
         
-            if (Math.random() < spawnRate && !boss) {
+            if (Math.random() < spawnRate * frameSpeed && !boss) {
                 generateEnemies();
             }
         
             // Check for collision with player
-            enemies.forEach((enemy, enemyIndex) => {
-                if (
-                    player.x < enemy.x + enemy.width &&
-                    player.x + player.width > enemy.x &&
-                    player.y < enemy.y + enemy.height &&
-                    player.y + player.height > enemy.y
-                ) {
-                    showGameOverMessage();
-                    gameRunning = false;
-                }
-            });
+            if (enemies.some(enemy => collides(player, enemy))) {
+                endGame();
+            }
         }
 
 
+        // \[°-°]/ "Debug tools: they draw the invisible rectangles used for collisions."
         //Debug
         function drawEnemyHitboxes() {
             if (!DEBUG_MODE) return;
@@ -529,18 +534,17 @@
             moveBullets(frameSpeed);
             moveBombs(frameSpeed);
             moveBoss(frameSpeed);
-            updateEnemies();
+            updateEnemies(frameSpeed);
         
             if (score >= lastBossScore + 1000 && !boss) {
                 generateBoss();
             }
         
-            const bombDropFrequency = isMobileDevice() ? 0.02 : 0.05;
-            if (boss && Math.random() < bombDropFrequency) {
+            if (boss && Math.random() < bombDropFrequency * frameSpeed) {
                 dropBomb();
             }
         
-            if (score >= 5000) {
+            if (score >= winScore) {
                 gameRunning = false;
                 showFireworks();
                 setTimeout(() => location.reload(), 3000);
@@ -548,15 +552,13 @@
         }
 
         let lastTime = 0;
-        let deltaTime;
-        let frameSpeed = deltaTime * 60;
 
         function gameLoop(currentTime) {
             if (!lastTime) lastTime = currentTime;
             let deltaTime = (currentTime - lastTime) / 1000;
             lastTime = currentTime;
         
-            let frameSpeed = deltaTime * 60;
+            let frameSpeed = Math.min(deltaTime * 60, 3); // no teleport after a tab switch
         
             updateGameState(frameSpeed);
             draw();
@@ -571,16 +573,143 @@
         });
 
 
+        // \[°-°]/ the guided visit, told in the console (styled with %c: colors that read on light and dark consoles)
+        const STYLE = {
+            badge: "font-weight:bold;color:#fff;background:#8b5cf6;padding:2px 6px;border-radius:4px",
+            title: "font-weight:bold;font-size:13px;color:#8b5cf6",
+            step:  "font-weight:bold;color:#e0a030",
+            code:  "font-family:monospace;font-weight:bold;color:#22a6b8",
+            what:  "font-family:monospace;color:inherit",
+            dflt:  "font-family:monospace;font-style:italic;color:#8a8a8a",
+            key:   "font-weight:bold;color:#22a6b8;background:rgba(34,166,184,.12);padding:1px 5px;border-radius:3px",
+            text:  "color:inherit",
+            dim:   "font-style:italic;color:#8a8a8a",
+            ok:    "font-weight:bold;color:#3aa857",
+        };
+
+        // say(["text", STYLE.x], ["more", STYLE.y]) : one console line made of styled pieces
+        function say(...parts) {
+            console.log(parts.map(p => "%c" + p[0]).join(""), ...parts.map(p => p[1]));
+        }
+
+        const GUIDE = [
+            ["🛸", "The ship", [
+                ["player.speed = 12", "how fast it moves", "6"],
+                ["player.width = 80", "hitbox width", "40"],
+                ["player.height = 10", "hitbox height", "20"],
+                ["player.angle = 3.14", "rotation, 3.14 is upside down", "0"],
+                ['playerSkin = "🦄"', "its look", '"🛸"'],
+            ]],
+            ["🔫", "The shots", [
+                ["bulletSpeed = 12", "how fast they fly", "6"],
+                ["bulletWidth = 40", "width", "8"],
+                ["bulletHeight = 20", "height", "8"],
+                ["bulletDamage = 5", "strength of one hit", "1"],
+                ['bulletColor = "red"', "color", '"aqua"'],
+            ]],
+            ["👾", "The enemies", [
+                ["enemySpeed = 1", "speed of the next ones", "3"],
+                ["spawnRate = 0.2", "how often they appear", "0.06, phone 0.015"],
+                ["characters[0].points = 100", "what the first kind is worth", ""],
+                ['characters.push({ character: "🍕", points: 500, health: 1 })', "invent a new one", ""],
+                ["characters.length = 0", "remove them all... and see", ""],
+            ]],
+            ["👹", "The boss", [
+                ["generateBoss()", "call him right now", ""],
+                ["boss.health = 50", "tougher, only while he is there", "5"],
+                ["boss.speedX = 8", "faster sideways, only while he is there", "3"],
+                ['bossCharacters.push("🐙")', "a new face for him", ""],
+                ['bombSkin = "🍩"', "his bombs", '"💣"'],
+                ["bombSpeed = 2", "how fast they fall", "4.5"],
+                ["bombDropFrequency = 0", "how often", "0.084, phone 0.015"],
+            ]],
+            ["🌍", "The world", [
+                ["score = 4990", "jump near the end", ""],
+                ["winScore = 100000", "keep playing longer", "5000"],
+                ['messages.push("GG !")', "a new Game Over message", ""],
+                ["touchSensitivity = 1.5", "phone swipe", "0.75"],
+                ["showFireworks()", "just for fun", ""],
+                ["DEBUG_MODE = true", "see the hitboxes", "false"],
+            ]],
+            ["🎮", "The remote", [
+                ["pause()", "freeze the game, take your time to type", ""],
+                ["play()", "and off it goes again", ""],
+                ["hello()", "this guide, once more", ""],
+            ]],
+        ];
+
+        function hello() {
+            say([" \\[°-°]/ ", STYLE.badge], ["  Hello ! Here is everything you can change, and how.", STYLE.title]);
+            say(["Type a line in this console during a game, then hit ", STYLE.text], ["Enter", STYLE.key],
+                [". Click a step to open it.", STYLE.text]);
+            GUIDE.forEach(([icon, name, rows], i) => {
+                console.groupCollapsed(`%c${icon}  STEP ${i + 1} · ${name.toUpperCase()}`, STYLE.step);
+                // aligned columns; a very long line gets its explanation on the next line
+                const short = rows.filter(r => r[0].length <= 32);
+                const width = Math.max(...short.map(r => r[0].length)) + 3;
+                const whatWidth = Math.max(...short.map(r => r[1].length)) + 3;
+                rows.forEach(([code, what, dflt]) => {
+                    if (code.length > 32) {
+                        say([code, STYLE.code]);
+                        return say([" ".repeat(width) + what, STYLE.what]);
+                    }
+                    const pieces = [[code.padEnd(width), STYLE.code], [dflt ? what.padEnd(whatWidth) : what, STYLE.what]];
+                    if (dflt) pieces.push([`(${dflt})`, STYLE.dflt]);
+                    say(...pieces);
+                });
+                console.groupEnd();
+            });
+            say(["(in grey: the value it starts with) · Reloading the page puts everything back.", STYLE.dim]);
+            say([" \\[°-°]/ ", STYLE.badge], ["  Now come and take a look at the code, I will guide you all along ;)", STYLE.text]);
+            const codeTab = navigator.userAgent.includes("Firefox") ? "Debugger" : "Sources";  // the tab's name in this browser
+            say([codeTab, STYLE.key], [" tab > Hidden.html > ", STYLE.text], ["Ctrl+F", STYLE.key], [" : ", STYLE.text], ["\\[°-°]/", STYLE.code]);
+        }
+
+        // \[°-°]/ a remote for the game: stop the world, change it, start it again
+        let paused = false;
+
+        function pause() {
+            if (paused) return say(["Already paused. ", STYLE.dim], ["play()", STYLE.code], [" to go on.", STYLE.dim]);
+            if (!gameRunning) return say(["The game is over: hit ", STYLE.dim], ["Enter", STYLE.key], [" to start a new one.", STYLE.dim]);
+            paused = true;
+            gameRunning = false;
+            say(["⏸  Paused. ", STYLE.ok], ["Change what you want, then ", STYLE.text], ["play()", STYLE.code]);
+        }
+
+        function play() {
+            if (!paused) return say(["Nothing to resume, the game is ", STYLE.dim], [gameRunning ? "already running." : "over.", STYLE.dim]);
+            paused = false;
+            gameRunning = true;
+            lastTime = 0;  // no jump for the time spent paused
+            requestAnimationFrame(gameLoop);
+            say(["▶  Go !", STYLE.ok]);
+        }
+
+        say([" \\[°-°]/ ", STYLE.badge], ["  Psst... this console can talk to the game. Try: ", STYLE.text], ["hello()", STYLE.code]);
+
         //Game 
-        const DEBUG_MODE = false; // Activate debug \[°-°]/
+        let DEBUG_MODE = false; // Activate debug \[°-°]/
 
         if (DEBUG_MODE) {
             debugFPS(60, 30);
-            debugCode();
         }
         else {requestAnimationFrame(gameLoop);}
 
     </script>
 </body>
 <!-- Made By Amgt :) -->
+<!-- \[°-°]/ "You read to the very end. After learning all this, here is the setup I play with.
+     Paste it in the console during a game:
+
+     player.speed = 9;
+     playerSkin = "🦄";
+     bulletSpeed = 10;
+     bulletWidth = 14;
+     bulletColor = "lime";
+     enemySpeed = 2;
+     bombSkin = "🍩";
+     bombDropFrequency = 0.04;
+
+     Beware of poop !"
+-->
 </html>
